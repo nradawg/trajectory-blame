@@ -1,0 +1,22 @@
+{
+  "name": "trajectory-blame",
+  "version": "0.1.0",
+  "description": "Find the decisive error step in an agent run by counterfactual replay of patched prefixes, with ancestry hashed cache keys so a patched branch can never reuse a response that presupposes the unpatched prefix.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": { "build": "tsc", "prepack": "npm run build", "test": "vitest run" },
+  "keywords": ["agents", "replay", "counterfactual", "blame", "cassette", "attribution"],
+  "author": "Nick Raddon",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/nradawg/trajectory-blame.git" },
+  "engines": { "node": ">=18" },
+  "devDependencies": { "@types/node": "^26.1.2", "typescript": "^5.5.0", "vitest": "^2.0.0" }
+}
