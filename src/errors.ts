@@ -18,6 +18,8 @@ export type BlameErrorCode =
   | 'DEPTH_LIMIT'
   /** The trajectory was not a usable shape: missing root, missing steps, empty. */
   | 'BAD_TRAJECTORY'
+  /** An API transcript could not be mapped onto steps without dropping or inventing something. */
+  | 'BAD_TRANSCRIPT'
   /** A step was missing an id, or the id was empty, padded, or held a control character. */
   | 'BAD_STEP'
   /** Two steps in one trajectory carried the same id. */

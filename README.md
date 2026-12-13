@@ -103,6 +103,57 @@ Every refusal is a refusal to guess, and each one exists because the alternative
 - **A cassette from another task or another run length** is rejected before replay. Pairing the wrong cassette misses on the first key, which is indistinguishable from a patched prefix, so a blame run would treat a task mismatch as a counterfactual.
 - **A merge that disagrees with itself** raises `CASSETTE_CONFLICT`. Two entries under one key came from the same complete context, so they are answers to the same question and must agree. Where they do not, the underlying system was nondeterministic at that point.
 
+## Starting from a real transcript
+
+Nobody has a `Trajectory` lying around. What they have is the messages array from the run that failed, so there is an adapter for each of the two shapes that array usually takes:
+
+```ts
+import { fromAnthropicMessages, fromOpenAIMessages, toolCallAction, recordCassette, blame } from 'trajectory-blame';
+
+const trajectory = fromAnthropicMessages(messages, { system, tools });
+// or: fromOpenAIMessages(messages, { tools })
+
+const report = await blame(trajectory, {
+  cassette: recordCassette(trajectory),
+  candidates: [{ stepIndex: 1, action: toolCallAction('read', { path: 'policies/refunds-2026.md' }) }],
+  judge,
+  executor,
+});
+```
+
+One assistant message is one step, because one assistant message is one model decision, however many tools it called in parallel. Both adapters produce the same shapes, so the same run recorded through either API yields the same trajectory and one judge and one executor serve both:
+
+```
+action       { text: string | null, calls: [{ name, input }] }
+observation  { results: [{ content, isError }], messages: [{ role, content }] }
+root         { system, tools, prompt: [{ role, content }] }
+```
+
+`results` holds one entry per call, in call order, whatever order the transcript listed them in. `messages` holds anything else that arrived before the next assistant turn, such as a user follow up. Everything before the first assistant turn goes into the root along with the system prompt and tool list, so two runs of different tasks can never share a cassette.
+
+Three decisions in there are about keys rather than convenience:
+
+**Tool call ids are not kept.** `toolu_01...` and `call_...` are nonces minted per request. Hash one into an action and the same call made on a second pass keys differently, so `liveCache` never hits and two recordings of one run can never merge. Ids pair each result with its call, and then the pairing is carried by position.
+
+**Thinking blocks are not kept.** Their signatures are opaque and unrepeatable, and a patched action has no way to supply one.
+
+**OpenAI arguments are parsed.** They arrive as a JSON string, and two strings that differ in key order or whitespace are the same call. Arguments that do not parse are kept verbatim under `rawArguments` instead of `input`, because a model emitting malformed JSON is a real action and often the decisive one.
+
+The executor needs the trip in the other direction. A live model call on a patched branch has to be sent what happened on that branch, not what was recorded, so `toAnthropicMessages` rebuilds the request from the root and `request.history`, and `anthropicAction` turns the response back into an action:
+
+```ts
+const executor = async (request) => {
+  if (request.channel === 'env') return runTools(request.action.calls); // { results, messages: [] }
+  const { system, tools, messages } = toAnthropicMessages(trajectory.root, request.history);
+  const response = await client.messages.create({ model, max_tokens, system, tools, messages });
+  return anthropicAction(response.content);
+};
+```
+
+Tool call ids in the rebuilt request are minted from step and call position, since the API only needs each result to name its call. `examples/anthropic-transcript.mjs` runs the whole loop offline against a scripted model: `npm run build && node examples/anthropic-transcript.mjs`.
+
+Anything else that cannot be mapped raises `BAD_TRANSCRIPT`: a tool call with no result, a result with no call, two results for one call, a block type the adapter does not know (server tool use, for example), a role the API does not have. The alternative in each case is dropping something, and a step that silently lost its observation replays as a tool that returned nothing. A run that was cut off in the middle of a tool call has to lose that final message before it can be blamed.
+
 ## The verdicts
 
 `decisive` names the earliest step whose single step repair saved the run. Later steps that also saved it are listed in `alsoDecisive`, because a later repair is a missed chance to recover rather than a second cause.
@@ -129,7 +180,7 @@ A candidate that could not be evaluated is not a third verdict. It throws. A rep
 
 ```bash
 npm install
-npm test   # 127 tests: ancestry keying, cassette integrity, replay refusals, blame verdicts, and the naive implementation failing
+npm test   # 156 tests: ancestry keying, cassette integrity, replay refusals, blame verdicts, transcript adapters, and the naive implementation failing
 ```
 
 ## License

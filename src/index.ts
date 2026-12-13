@@ -93,5 +93,23 @@ export type {
   ResponseSource,
 } from './replay.js';
 
+export {
+  anthropicAction,
+  fromAnthropicMessages,
+  fromOpenAIMessages,
+  toAnthropicMessages,
+  toolCallAction,
+} from './adapters.js';
+export type {
+  AnthropicContext,
+  AnthropicRequest,
+  OpenAIContext,
+  ToolCall,
+  ToolResult,
+  TranscriptAction,
+  TranscriptMessage,
+  TranscriptObservation,
+} from './adapters.js';
+
 export { blame, invalidationBoundary } from './blame.js';
 export type { BlameOptions, BlameReport, CandidateOutcome, Judge, Verdict } from './blame.js';
